@@ -5,11 +5,14 @@ from __future__ import annotations
 from fractions import Fraction
 from pathlib import Path
 
+import ly.document
+import ly.music
 import pytest
+from ly.music import items
 
 from lilypond_workbench.common import WorkbenchError
 from lilypond_workbench.comparison import diff_scores
-from lilypond_workbench.semantic import build_semantic_index
+from lilypond_workbench.semantic import _EventCollector, build_semantic_index
 
 
 def write(tmp_path: Path, name: str, text: str) -> Path:
@@ -141,6 +144,84 @@ def test_incomplete_after_grace_is_rejected(
 
     assert raised.value.code == "AFTER_GRACE_SHAPE"
     assert raised.value.exit_code == 2
+
+
+@pytest.mark.parametrize("post_event", ["\\trill", "(", "->"])
+def test_after_grace_post_events_never_turn_grace_notes_into_time(
+    tmp_path: Path, post_event: str
+) -> None:
+    # python-ly 0.9.10 moves the grace music out of \afterGrace when the main note
+    # carries post-events; later releases parse it correctly.  Either way the
+    # grace note must not be indexed as a real sixteenth.
+    slur_end = ")" if "(" in post_event else ""
+    source = write(
+        tmp_path,
+        "post-events.ly",
+        f"music = \\absolute {{ \\time 4/4 \\afterGrace c'1{post_event} {{ d'16{slur_end} }} e'1 }}\n",
+    )
+
+    try:
+        index = build_semantic_index(source, "music")
+    except WorkbenchError as error:
+        assert error.code == "AFTER_GRACE_POST_EVENTS"
+        assert error.exit_code == 2
+        assert "wrap the main note in braces" in str(error)
+        return
+
+    notes = [(event.offset, event.duration, event.grace) for event in index.events if event.kind == "note"]
+    assert notes == [
+        (Fraction(0), Fraction(1), False),
+        (Fraction(3, 4), Fraction(0), True),
+        (Fraction(1), Fraction(1), False),
+    ]
+    if post_event in {"\\trill", "->"}:
+        articulations = [marker.offset for marker in index.markers if marker.kind == "articulation"]
+        assert articulations == [Fraction(0)]
+
+
+def test_braced_after_grace_main_note_keeps_its_post_events(tmp_path: Path) -> None:
+    source = write(
+        tmp_path,
+        "braced.ly",
+        "music = \\absolute { \\time 4/4 \\afterGrace { c'1\\trill( } { d'16) } e'1 }\n",
+    )
+
+    index = build_semantic_index(source, "music")
+
+    assert [(event.offset, event.grace) for event in index.events] == [
+        (Fraction(0), False),
+        (Fraction(3, 4), True),
+        (Fraction(1), False),
+    ]
+    assert [
+        (marker.value, marker.offset) for marker in index.markers if marker.kind == "articulation"
+    ] == [("trill", Fraction(0))]
+    assert index.duration == 2
+
+
+def test_post_events_between_main_and_grace_stay_on_the_main_note() -> None:
+    # Newer python-ly reads `\afterGrace c'1\trill { d'16 }` as main note,
+    # post-events, Grace.  Build that shape from whichever parser is installed.
+    document = ly.music.document(ly.document.Document("{ \\afterGrace c'1\\trill { d'16 } e'1 }"))
+    after_grace = next(document.find(items.AfterGrace))
+    grace = after_grace[-1]
+    if not any(isinstance(child, (items.Music, items.Durable)) for child in grace):  # python-ly 0.9.10
+        articulation, grace_music = grace[0], after_grace.next_sibling()
+        grace.remove(articulation)
+        after_grace.parent().remove(grace_music)
+        after_grace.insert(1, articulation)
+        grace.append(grace_music)
+    collector = _EventCollector()
+
+    end = collector.traverse(after_grace.parent(), Fraction(0), Fraction(1))
+
+    assert end == 2
+    assert [(record.kind, record.offset, record.grace) for record in collector.records] == [
+        ("note", Fraction(0), False),
+        ("articulation", Fraction(0), False),
+        ("note", Fraction(3, 4), True),
+        ("note", Fraction(1), False),
+    ]
 
 
 @pytest.mark.parametrize("fraction", ["7/8", "#7/8", "#(/ 1 2)"])

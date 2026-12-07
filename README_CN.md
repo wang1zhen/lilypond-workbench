@@ -118,7 +118,9 @@ uv run python scripts/workbench.py --runner container render score.ly \
 - `index`、`diff` **每次处理一个变量**，使用书面音高，不重新拼写移调临时记号。
   紧接 `\tempo` 的 `\repeat` 会触发解析器限制警告。支持字面时值的 `\after`
   力度/演奏记号及默认 `\afterGrace`；其他 `\after` 形式、afterGrace 显式比例和
-  `afterGraceFraction` 覆盖会被拒绝。
+  `afterGraceFraction` 覆盖会被拒绝。python-ly 0.9.10 下，主音带后置事件
+  （如 `c'1\trill`）的 `\afterGrace` 会被拒绝，可改写为
+  `\afterGrace { c'1\trill } { d'16 }`。
 - 谱号建议不会修改源文件，已有显式谱号保持优先。
 
 ## 指南与模板

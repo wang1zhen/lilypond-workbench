@@ -417,16 +417,27 @@ class _EventCollector(music_event.Events):
             finally:
                 self._pitch_shift = previous
         if isinstance(node, items.AfterGrace):
-            if len(node) < 2 or not isinstance(node[1], items.Grace):
+            children = list(node)
+            if children and isinstance(children[0], (items.Number, items.Scheme)):
+                raise WorkbenchError(
+                    "Static indexing does not support \\afterGrace with an explicit fraction",
+                    "AFTER_GRACE_EXPLICIT_FRACTION",
+                    exit_code=2,
+                )
+            if len(children) < 2 or not isinstance(children[-1], items.Grace):
                 raise WorkbenchError(
                     "Malformed \\afterGrace: expected a main expression and a grace expression",
                     "AFTER_GRACE_SHAPE",
                     exit_code=2,
                 )
-            if isinstance(node[0], (items.Number, items.Scheme)):
+            main, *post_events, grace = children
+            # python-ly 0.9.10 puts the main note's post-events in Grace and the grace music after \afterGrace.
+            if not any(isinstance(child, (items.Music, items.Durable)) for child in grace):
                 raise WorkbenchError(
-                    "Static indexing does not support \\afterGrace with an explicit fraction",
-                    "AFTER_GRACE_EXPLICIT_FRACTION",
+                    "The installed python-ly cannot separate the grace music from post-events "
+                    "on the \\afterGrace main note; wrap the main note in braces, "
+                    "for example \\afterGrace { c'1\\trill( } { d'16) }",
+                    "AFTER_GRACE_POST_EVENTS",
                     exit_code=2,
                 )
             if self._after_grace_fraction_overridden:
@@ -435,9 +446,11 @@ class _EventCollector(music_event.Events):
                     "AFTER_GRACE_FRACTION_OVERRIDE",
                     exit_code=2,
                 )
-            main_end = self.traverse(node[0], time, scaling)
+            main_end = self.traverse(main, time, scaling)
+            for item in post_events:
+                self.traverse(item, main_end, scaling)
             grace_time = time + (main_end - time) * Fraction(3, 4)
-            self.traverse(node[1], grace_time, scaling)
+            self.traverse(grace, grace_time, scaling)
             return main_end
         if isinstance(node, items.UserCommand):
             name = node.name()

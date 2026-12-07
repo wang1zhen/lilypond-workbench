@@ -27,6 +27,11 @@ All notable changes follow Keep a Changelog. Versions use Semantic Versioning.
 - Default `afterGrace` notes are positioned within the main note, so measure
   scope checks no longer assign them to the next bar. Unsupported explicit
   fractions and fraction overrides are rejected instead of misindexed.
+- `afterGrace` with post-events on its main note (`c'1\trill`, a slur) is
+  rejected with `AFTER_GRACE_POST_EVENTS` under python-ly 0.9.10, which moves the
+  grace music out of `afterGrace`; the grace notes were indexed as real time and
+  shifted every later event. Python-ly releases that parse this form correctly
+  are indexed with the post-events on the main note.
 - Manifest range and transpose values are checked before source matching or
   variable/index branches can bypass validation, including suppressed findings.
 - Parts manifests reject unsafe part IDs and output names or conflicting IDs.

@@ -124,7 +124,9 @@ uv run python scripts/workbench.py --runner container render score.ly \
   Transposed accidentals are not respelled. A `\repeat` directly after `\tempo`
   triggers a parser-limit warning. Literal-duration `\after` dynamics/articulations
   and default `\afterGrace` are supported; other `\after` forms, explicit
-  afterGrace fractions, and `afterGraceFraction` overrides are rejected.
+  afterGrace fractions, and `afterGraceFraction` overrides are rejected. With
+  python-ly 0.9.10, an `\afterGrace` main note carrying post-events
+  (`c'1\trill`) is rejected; write `\afterGrace { c'1\trill } { d'16 }`.
 - Clef recommendations never edit the source; explicit clefs remain authoritative.
 
 ## Guides and templates

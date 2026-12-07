@@ -57,6 +57,11 @@ source when you need to know what a variable actually contains after includes,
 - Default `\afterGrace` notes are located within their main note, not at the
   next note's onset. Explicit fractions and `afterGraceFraction` overrides
   are not supported by this static index and are rejected rather than guessed.
+- python-ly 0.9.10 misreads `\afterGrace` when the main note carries
+  post-events (`\afterGrace c'1\trill( { d'16) }`): the grace music falls
+  outside the `\afterGrace`. `index` and `diff` refuse it with
+  `AFTER_GRACE_POST_EVENTS` instead of counting the grace notes as real time.
+  Wrap the main note in braces: `\afterGrace { c'1\trill( } { d'16) }`.
 - Empty chords take no time but retain attached markers. Literal-duration
   `\after` dynamics/articulations are placed relative to the main music;
   unsupported control expressions are rejected instead of advancing time.
